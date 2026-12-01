@@ -28,7 +28,7 @@ cd devbar-macos
 
 This builds `build/DevBar.app` (release, ad-hoc signed), installs it to `~/Applications`, and starts it. If DevBar is already running from there, the installer asks before replacing it; to confirm up front (for example without a terminal), run `./scripts/build-app.sh --install --yes`, in exactly that order. Without `--install`, the script only builds the app bundle.
 
-The installer (`scripts/install-app.sh`) prepares and verifies the new copy before touching the old one, stops only the DevBar running from `~/Applications`, and keeps the previous version as `~/Applications/.DevBar-previous.app`. If something fails, the old app stays in place. If an earlier installation was interrupted, the installer names the leftover lock file to delete.
+The installer (`scripts/install-app.sh`) prepares and verifies the new copy before touching the old one, stops only the DevBar running from `~/Applications`, and keeps the previous version as `~/Applications/.DevBar-previous.app`. If something fails, the old app stays in place. If an earlier installation was interrupted, the installer names the leftover lock file to delete. Right after an update macOS sometimes refuses the first start (error -600); `scripts/launch-app.sh` registers the new app again and retries the start a few times.
 
 To start DevBar at login, use the "Beim Login starten" switch at the bottom of the panel.
 
@@ -65,7 +65,7 @@ DevBar runs on a machine that other tools and people share. Its actions are deli
 swift build
 swift test
 scripts/smoke-release.sh   # release build, three concurrent refresh rounds with live data
-scripts/test-install.sh    # installer, in a temporary folder only
+scripts/test-install.sh    # installer and launcher, in a temporary folder only
 ```
 
 `swift test` runs debug builds only; the smoke test catches failures that only appear in optimized builds. It uses a few GitHub API requests.

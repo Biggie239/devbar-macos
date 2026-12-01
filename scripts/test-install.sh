@@ -338,4 +338,35 @@ check "double rotation failure names both copies (exit 3)" '[ "$status" = 3 ] &&
 [[ "$kept" == "$DEST"/.devbar-install.*/previous.app ]] && rm -rf "$(dirname "$kept")"
 check "after manual cleanup nothing is left" 'no_leftovers'
 
+# Starting after an update: Launch Services may still refuse with -600 for a moment.
+LAUNCH="$PWD/launch-app.sh"
+cat > "$TMP/flaky-open" <<STUB
+#!/bin/bash
+n=\$(( \$(cat "$TMP/open-count" 2>/dev/null || echo 0) + 1 )); echo "\$n" > "$TMP/open-count"
+echo "open \$1" >> "$TMP/launch-events"
+[ "\$n" -ge 3 ] && exit 0
+echo "_LSOpenURLsWithCompletionHandler() failed with error -600." >&2; exit 1
+STUB
+cat > "$TMP/record-lsregister" <<STUB
+#!/bin/bash
+echo "lsregister \$*" >> "$TMP/launch-events"
+STUB
+chmod +x "$TMP/flaky-open" "$TMP/record-lsregister"
+launch() { DEVBAR_LAUNCH_OPEN="$TMP/flaky-open" DEVBAR_LAUNCH_LSREGISTER="$TMP/record-lsregister" DEVBAR_LAUNCH_PAUSE=0 "$LAUNCH" "$@"; }
+status=0; launch "$DEST/DevBar.app" >/dev/null 2>&1 || status=$?
+expected_events="lsregister -f $DEST/DevBar.app"$'\n'"open $DEST/DevBar.app"$'\n'"open $DEST/DevBar.app"$'\n'"open $DEST/DevBar.app"
+check "launch registers the bundle once, before the first of three attempts" '[ "$status" = 0 ] && [ "$(cat "$TMP/launch-events")" = "$expected_events" ]'
+
+echo -100 > "$TMP/open-count"
+status=0; msg="$(launch "$DEST/DevBar.app" 2>&1)" || status=$?
+check "launch gives up after five attempts and names the app" '[ "$status" = 1 ] && [ "$(cat "$TMP/open-count")" = -95 ] && [[ "$msg" == *"error -600"* ]] && [[ "$msg" == *"$DEST/DevBar.app von Hand"* ]]'
+
+rm -f "$TMP/open-count"
+status=0; DEVBAR_LAUNCH_OPEN="$TMP/flaky-open" DEVBAR_LAUNCH_LSREGISTER="$TMP/missing-lsregister" DEVBAR_LAUNCH_PAUSE=0 "$LAUNCH" "$DEST/DevBar.app" >/dev/null 2>&1 || status=$?
+check "missing lsregister does not block the launch" '[ "$status" = 0 ]'
+
+rm -f "$TMP/open-count"
+status=0; launch "$TMP/nowhere/DevBar.app" >/dev/null 2>&1 || status=$?
+check "launch refuses a missing bundle without calling open" '[ "$status" = 1 ] && [ ! -e "$TMP/open-count" ]'
+
 [ "$failures" = 0 ] && echo "Alle Installationsprüfungen bestanden." || { echo "$failures Prüfung(en) fehlgeschlagen."; exit 1; }

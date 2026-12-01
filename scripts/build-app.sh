@@ -6,7 +6,8 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 APP="build/DevBar.app"
-VERSION="0.1.0"
+# Must match the release tag (vX.Y.Z); publish-public.sh refuses a release where it does not.
+VERSION="0.1.2"
 
 swift build -c release
 BIN="$(swift build -c release --show-bin-path)/DevBar"
@@ -44,6 +45,6 @@ if [ "${1:-}" = "--install" ]; then
     scripts/install-app.sh "$APP" "$HOME/Applications" "${2:-}" || status=$?
     # 3 = installed, only the backup rotation failed (paths were printed): still start the app.
     [ "$status" = 0 ] || [ "$status" = 3 ] || exit "$status"
-    open "$HOME/Applications/DevBar.app"
+    scripts/launch-app.sh "$HOME/Applications/DevBar.app"
     echo "Installiert und gestartet: ~/Applications/DevBar.app"
 fi
