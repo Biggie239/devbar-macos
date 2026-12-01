@@ -26,7 +26,8 @@ public enum RunnerProvider {
                 directory: directory,
                 name: config.name,
                 repositoryURL: config.url,
-                state: state(for: directory, processes: processes)
+                state: state(for: directory, processes: processes),
+                worker: worker(for: directory, processes: processes)
             )
         }
     }
@@ -50,5 +51,15 @@ public enum RunnerProvider {
         if commands.contains(where: { $0.contains("Runner.Worker") }) { return .busy }
         if commands.contains(where: { $0.contains("Runner.Listener") }) { return .idle }
         return .offline
+    }
+
+    /// The `Runner.Worker` process doing the current work (pid plus start time). A new piece of work
+    /// is a new worker, so this tells two runs on the same runner name apart.
+    public static func worker(for directory: String, processes: ProcessSnapshot) -> ProcessIdentity? {
+        let prefix = directory.hasSuffix("/") ? directory : directory + "/"
+        return processes.processes.values
+            .filter { $0.command.hasPrefix(prefix) && $0.command.contains("Runner.Worker") }
+            .min { $0.pid < $1.pid }
+            .map { ProcessIdentity(pid: $0.pid, startedRaw: $0.startedRaw) }
     }
 }

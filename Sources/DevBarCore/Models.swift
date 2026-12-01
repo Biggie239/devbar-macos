@@ -1,5 +1,25 @@
 import Foundation
 
+/// A process as the system knows it: pid plus start time (guards against pid reuse) plus, where
+/// the program matters, its full command line (an `exec` keeps pid and start time but changes it).
+public struct ProcessIdentity: Sendable, Hashable, Comparable {
+    public let pid: Int32
+    /// `ps` start time with whitespace normalized.
+    public let startedRaw: String
+    /// Command line with whitespace normalized; empty when only pid and start time are compared.
+    public let command: String
+
+    public init(pid: Int32, startedRaw: String, command: String = "") {
+        self.pid = pid
+        self.startedRaw = ProcessSnapshot.normalize(startedRaw)
+        self.command = command  // verbatim: a program change can differ only in whitespace
+    }
+
+    public static func < (lhs: ProcessIdentity, rhs: ProcessIdentity) -> Bool {
+        (lhs.pid, lhs.startedRaw, lhs.command) < (rhs.pid, rhs.startedRaw, rhs.command)
+    }
+}
+
 /// A booted simulator, optionally reserved by an agent through `~/.agents/bin/sim-pool`.
 public struct Simulator: Identifiable, Sendable, Equatable {
     public let udid: String
@@ -9,10 +29,22 @@ public struct Simulator: Identifiable, Sendable, Equatable {
     public var claim: SimulatorClaim?
     /// Short description of a process that targets this device (for example a CI test run).
     public var usedBy: String?
+    /// Who uses the device, as processes (pid plus start time), read from the same process list as
+    /// `usedBy`. The label is only for display and can be the same for different processes; this is
+    /// what a confirmed shutdown compares.
+    public var usageIdentity: [ProcessIdentity]
+    /// False when a process in the usage subtree has an unreadable start time: the identity cannot
+    /// be proven, so no shutdown or release is allowed.
+    public var usageProvable: Bool
 
     public var id: String { udid }
 
-    public init(udid: String, name: String, runtime: String, isPool: Bool, claim: SimulatorClaim? = nil, usedBy: String? = nil) {
+    public init(
+        udid: String, name: String, runtime: String, isPool: Bool,
+        claim: SimulatorClaim? = nil, usedBy: String? = nil, usageIdentity: [ProcessIdentity] = [], usageProvable: Bool = true
+    ) {
+        self.usageIdentity = usageIdentity
+        self.usageProvable = usageProvable
         self.udid = udid
         self.name = name
         self.runtime = runtime
@@ -27,6 +59,12 @@ public struct SimulatorClaim: Sendable, Equatable {
     public let pid: Int32
     public let since: String
     public let note: String
+
+    public init(pid: Int32, since: String, note: String) {
+        self.pid = pid
+        self.since = since
+        self.note = note
+    }
 }
 
 /// A GitHub Actions workflow run that has not completed yet.
@@ -49,6 +87,22 @@ public struct WorkflowRun: Identifiable, Sendable, Equatable {
     /// Jobs of this run that are running right now, each on its own runner.
     /// One run can keep several runners busy at the same time.
     public var activeJobs: [WorkflowJob] = []
+
+    public init(
+        id: Int, repository: String, workflow: String, title: String, branch: String,
+        phase: Phase, rawStatus: String, url: URL?, startedAt: Date?, activeJobs: [WorkflowJob] = []
+    ) {
+        self.id = id
+        self.repository = repository
+        self.workflow = workflow
+        self.title = title
+        self.branch = branch
+        self.phase = phase
+        self.rawStatus = rawStatus
+        self.url = url
+        self.startedAt = startedAt
+        self.activeJobs = activeJobs
+    }
 }
 
 /// A job of a workflow run that is running on a runner.
@@ -56,10 +110,13 @@ public struct WorkflowJob: Sendable, Equatable {
     public let name: String
     /// Name of the runner executing the job, as registered with GitHub (`agentName` in `.runner`).
     public let runnerName: String?
+    /// GitHub's `started_at` of the job; nil when missing or unreadable.
+    public let startedAt: Date?
 
-    public init(name: String, runnerName: String?) {
+    public init(name: String, runnerName: String?, startedAt: Date? = nil) {
         self.name = name
         self.runnerName = runnerName
+        self.startedAt = startedAt
     }
 }
 
@@ -81,6 +138,8 @@ public struct RunnerAssignment: Sendable, Equatable {
     public let job: String
     public let workflow: String
     public let repository: String
+    /// When GitHub says the job started.
+    public var startedAt: Date? = nil
 }
 
 /// A self-hosted GitHub Actions runner installed on this Mac.
@@ -95,8 +154,18 @@ public struct LocalRunner: Identifiable, Sendable, Equatable {
     public let name: String
     public let repositoryURL: URL?
     public var state: State
+    /// The `Runner.Worker` running now (nil unless busy); see `RunnerProvider.worker`.
+    public var worker: ProcessIdentity?
 
     public var id: String { directory }
+
+    public init(directory: String, name: String, repositoryURL: URL?, state: State, worker: ProcessIdentity? = nil) {
+        self.directory = directory
+        self.name = name
+        self.repositoryURL = repositoryURL
+        self.state = state
+        self.worker = worker
+    }
 }
 
 /// One ticket in the machine-wide xcodebuild queue (`~/Library/Caches/agents-build-gate`).
@@ -113,6 +182,14 @@ public struct BuildTicket: Identifiable, Sendable, Equatable {
     public let phase: Phase
 
     public var id: String { ticket }
+
+    public init(ticket: String, pid: Int32, summary: String, startedAt: Date?, phase: Phase) {
+        self.ticket = ticket
+        self.pid = pid
+        self.summary = summary
+        self.startedAt = startedAt
+        self.phase = phase
+    }
 }
 
 /// A developer process listening on one or more local TCP ports.
@@ -127,6 +204,15 @@ public struct DevServer: Identifiable, Sendable, Equatable {
 
     public var id: Int32 { pid }
     public var primaryPort: Int? { ports.first }
+
+    public init(pid: Int32, processName: String, ports: [Int], project: String?, commandLine: String, startedRaw: String) {
+        self.pid = pid
+        self.processName = processName
+        self.ports = ports
+        self.project = project
+        self.commandLine = commandLine
+        self.startedRaw = startedRaw
+    }
 }
 
 /// A destructive action exactly as the user selected it.

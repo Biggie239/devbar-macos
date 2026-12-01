@@ -14,21 +14,48 @@ public enum SimulatorProvider {
             if let data = FileManager.default.contents(atPath: path) {
                 simulators[index].claim = parseClaim(data, now: now, processes: processes)
             }
-            simulators[index].usedBy = user(of: simulators[index].udid, processes: processes)
+            applyUsage(to: &simulators[index], processes: processes)
         }
         return simulators
     }
 
     /// A process outside the simulator itself whose command line names the device,
-    /// such as `xcodebuild … -destination id=<UDID>` from a CI job. Returns a short label.
+    /// such as `xcodebuild … -destination id=<UDID>` from a CI job. Returns a short label of the
+    /// program really running: a shell or launcher that only carries the command line is resolved
+    /// to the program behind it (see `ProgramLabel`); the shell's own name appears only when
+    /// nothing better is found.
     public static func user(of udid: String, processes: ProcessSnapshot) -> String? {
-        let match = processes.processes.values
+        guard let match = ProgramLabel.preferred(users(of: udid, processes: processes)) else { return nil }
+        let label = ProgramLabel.summary(of: match, in: processes)
+        return label.isEmpty ? nil : label
+    }
+
+    /// Every process outside the simulator whose command line names the device.
+    static func users(of udid: String, processes: ProcessSnapshot) -> [ProcessInfoLine] {
+        processes.processes.values
             .filter { $0.command.localizedCaseInsensitiveContains(udid) && !$0.command.contains("/CoreSimulator/") }
-            .min { $0.pid < $1.pid }
-        guard let match else { return nil }
-        let tool = match.command.split(separator: " ").first.map { URL(fileURLWithPath: String($0)).lastPathComponent } ?? ""
-        if tool == "xcodebuild" { return BuildQueueProvider.summarize(match.command) }
-        return tool.isEmpty ? nil : tool
+            .sorted { $0.pid < $1.pid }
+    }
+
+    /// Identity of the usage: every process that names the device plus everything running below
+    /// them (pid, start time and full command line of each; an `exec` keeps the first two), from one
+    /// snapshot. It does not look at labels at all, so any change in the subtree differs.
+    public static func usageIdentity(of udid: String, processes: ProcessSnapshot) -> [ProcessIdentity] {
+        let subtree = processes.subtree(of: users(of: udid, processes: processes))
+        return Set(subtree.map { ProcessIdentity(pid: $0.pid, startedRaw: $0.startedRaw, command: $0.command) }).sorted()
+    }
+
+    /// False when any process of the usage subtree has an unreadable start time: pid reuse cannot be
+    /// ruled out, so the identity proves nothing.
+    public static func usageProvable(of udid: String, processes: ProcessSnapshot) -> Bool {
+        processes.subtree(of: users(of: udid, processes: processes)).allSatisfy { $0.startedAt != nil }
+    }
+
+    /// Label and identity come from the same process list, so they always describe the same users.
+    static func applyUsage(to simulator: inout Simulator, processes: ProcessSnapshot) {
+        simulator.usedBy = user(of: simulator.udid, processes: processes)
+        simulator.usageIdentity = usageIdentity(of: simulator.udid, processes: processes)
+        simulator.usageProvable = usageProvable(of: simulator.udid, processes: processes)
     }
 
     /// Parses `simctl list devices booted -j`.
@@ -98,6 +125,9 @@ public enum SimulatorProvider {
         guard let current else {
             return .refuse(String(localized: "Der Simulator läuft nicht mehr."))
         }
+        guard current.usageProvable else {
+            return .refuse(String(localized: "Die Nutzung des Simulators lässt sich nicht sicher zuordnen."))
+        }
         guard current == selected else {
             return .refuse(String(localized: "Der Simulator wird inzwischen anders genutzt. Bitte erneut auswählen."))
         }
@@ -127,7 +157,7 @@ public enum SimulatorProvider {
         case .shutdownDevice:
             try await run("/usr/bin/xcrun", ["simctl", "shutdown", selected.udid], 60)
         case .refuse(let reason):
-            throw CommandError.failed(command: "simctl", status: 0, message: reason)
+            throw ActionRefusal(reason)
         }
     }
 
@@ -148,10 +178,10 @@ public enum SimulatorProvider {
         let processes = try await snapshot()
         let after = try readClaim(udid)
         guard before == after else {
-            throw CommandError.failed(command: "sim-pool", status: 0, message: String(localized: "Die Reservierung hat sich während der Prüfung geändert. Bitte erneut auswählen."))
+            throw ActionRefusal(String(localized: "Die Reservierung hat sich während der Prüfung geändert. Bitte erneut auswählen."))
         }
         simulator.claim = after.flatMap { parseClaim($0, now: now, processes: processes) }
-        simulator.usedBy = user(of: udid, processes: processes)
+        applyUsage(to: &simulator, processes: processes)
         return simulator
     }
 
@@ -160,7 +190,7 @@ public enum SimulatorProvider {
         let path = "\(claimsDirectory)/\(udid.uppercased()).json"
         guard FileManager.default.fileExists(atPath: path) else { return nil }
         guard let data = FileManager.default.contents(atPath: path) else {
-            throw CommandError.failed(command: "sim-pool", status: 0, message: String(localized: "Die Reservierung ist nicht lesbar."))
+            throw ActionRefusal(String(localized: "Die Reservierung ist nicht lesbar."))
         }
         return data
     }

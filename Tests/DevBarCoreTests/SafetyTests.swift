@@ -38,7 +38,7 @@ private let agentClaim = SimulatorClaim(pid: 4242, since: "2026-11-30T15:00:00",
         let selected = DevServer(pid: 700, processName: "node", ports: [5173], project: "site", commandLine: "node vite", startedRaw: "Mon Nov 30 15:00:00 2026")
         let nowRunning = ProcessSnapshot(processes: [700: ProcessInfoLine(pid: 700, startedRaw: "Mon Nov 30 15:05:00 2026", command: "node next")])
         let signals = Calls()
-        await #expect(throws: CommandError.self) {
+        await #expect(throws: ActionRefusal.self) {
             try await DevServerProvider.stop(selected, snapshot: { nowRunning }, signal: { pid, _ in signals.record("\(pid)"); return 0 })
         }
         #expect(signals.all.isEmpty)
@@ -77,7 +77,7 @@ private let agentClaim = SimulatorClaim(pid: 4242, since: "2026-11-30T15:00:00",
     func takenOverDeviceGetsNoCommand(current: Simulator) async {
         let selected = simulator(pool: current.isPool)
         let commands = Calls()
-        await #expect(throws: CommandError.self) {
+        await #expect(throws: ActionRefusal.self) {
             try await SimulatorProvider.shutdown(
                 selected,
                 current: { current },
@@ -274,7 +274,7 @@ private let agentClaim = SimulatorClaim(pid: 4242, since: "2026-11-30T15:00:00",
         #expect(current?.claim?.pid == 900)
 
         let commands = Calls()
-        await #expect(throws: CommandError.self) {
+        await #expect(throws: ActionRefusal.self) {
             try await SimulatorProvider.shutdown(free, current: { current }, poolToolAvailable: true, run: { tool, _, _ in commands.record(tool) })
         }
         #expect(commands.all.isEmpty)
@@ -338,7 +338,7 @@ private let agentClaim = SimulatorClaim(pid: 4242, since: "2026-11-30T15:00:00",
         let reads = Calls()
         let free = simulator(pool: true)
         let commands = Calls()
-        await #expect(throws: CommandError.self) {
+        await #expect(throws: ActionRefusal.self) {
             try await SimulatorProvider.shutdown(
                 free,
                 current: {
@@ -435,7 +435,8 @@ private let agentClaim = SimulatorClaim(pid: 4242, since: "2026-11-30T15:00:00",
     @Test func messageReportsFailuresAndGapsTogether() {
         struct Denied: LocalizedError { var errorDescription: String? { "gh nicht angemeldet" } }
         let both = GitHubProvider.statusMessage(failures: 2, repositories: 2, incomplete: 1, firstError: Denied())
-        #expect(both?.contains("gh nicht angemeldet") == true)
+        #expect(both?.contains("GitHub ließ sich nicht lesen") == true, "a described kind, not the raw text")
+        #expect(both?.contains("gh nicht angemeldet") == false)
         #expect(both?.contains("teilweise") == true)
         #expect(GitHubProvider.statusMessage(failures: 1, repositories: 3, incomplete: 0, firstError: Denied())?.contains("1 Repos") == true)
         #expect(GitHubProvider.statusMessage(failures: 0, repositories: 3, incomplete: 0, firstError: nil) == nil)

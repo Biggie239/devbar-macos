@@ -24,26 +24,10 @@ struct DevBarApp: App {
     var body: some Scene {
         MenuBarExtra {
             DashboardView(store: store)
+                .sizesMenuBarWindow()
         } label: {
-            MenuBarLabel(count: store.activityCount)
+            MenuBarLabel(status: store.menuBarStatus)
         }
         .menuBarExtraStyle(.window)
-    }
-}
-
-private struct MenuBarLabel: View {
-    let count: Int
-
-    var body: some View {
-        HStack(spacing: 3) {
-            Image(systemName: "hammer")
-            if count > 0 {
-                Text(count, format: .number)
-                    .monospacedDigit()
-            }
-        }
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel(Text("DevBar"))
-        .accessibilityValue(count > 0 ? Text("\(count) aktive CI-Vorgänge") : Text("Keine aktiven CI-Vorgänge"))
     }
 }

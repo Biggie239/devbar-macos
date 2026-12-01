@@ -116,7 +116,7 @@ public enum DevServerProvider {
     ) async throws {
         let current = try await snapshot()
         guard !server.startedRaw.isEmpty, current.isAlive(server.pid, startedRaw: server.startedRaw) else {
-            throw CommandError.failed(command: "kill", status: 0, message: String(localized: "Der Server läuft nicht mehr."))
+            throw ActionRefusal(String(localized: "Der Server läuft nicht mehr."))
         }
         if signal(server.pid, SIGTERM) != 0 {
             throw CommandError.failed(command: "kill", status: errno, message: String(cString: strerror(errno)))

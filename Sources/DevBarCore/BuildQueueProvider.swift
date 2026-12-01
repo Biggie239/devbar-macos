@@ -33,7 +33,7 @@ public enum BuildQueueProvider {
             return BuildTicket(
                 ticket: ticket.name,
                 pid: ticket.pid,
-                summary: summarize(process?.command ?? ""),
+                summary: process.map { ProgramLabel.summary(of: $0, in: processes) } ?? summarize(""),
                 startedAt: process?.startedAt,
                 phase: index < slots ? .building : .waiting(position: index - slots + 1)
             )
@@ -58,6 +58,6 @@ public enum BuildQueueProvider {
         if command.contains("build-gate-mcp") {
             return "XcodeBuildMCP-Build"
         }
-        return URL(fileURLWithPath: tool).lastPathComponent
+        return ProgramLabel.executable(tool)
     }
 }

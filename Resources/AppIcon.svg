@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="1024" height="1024">
+  <!-- DevBar app icon, direction A "Statusleiste": four bars in the area colors plus a running mark. -->
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#fbfaf8"/>
+      <stop offset="1" stop-color="#ebe7e1"/>
+    </linearGradient>
+  </defs>
+  <rect x="8" y="8" width="112" height="112" rx="26" fill="url(#bg)"/>
+  <rect x="28" y="32" width="72" height="11" rx="5.5" fill="#5856d6"/>
+  <rect x="28" y="50" width="52" height="11" rx="5.5" fill="#a550c8"/>
+  <rect x="28" y="68" width="62" height="11" rx="5.5" fill="#1f9bb0"/>
+  <rect x="28" y="86" width="40" height="11" rx="5.5" fill="#9c7a54"/>
+  <circle cx="92" cy="91.5" r="9" fill="#1f6fe5"/>
+  <path d="M89.5 87v9l7-4.5z" fill="#fff"/>
+</svg>

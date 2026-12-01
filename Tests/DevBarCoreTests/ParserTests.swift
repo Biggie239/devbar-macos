@@ -3,14 +3,14 @@ import Testing
 @testable import DevBarCore
 
 private let psSample = """
-    1 Sun Nov 29 09:20:11 2026     /sbin/launchd
-  836 Sun Nov 29 09:21:00 2026     /Users/me/actions-runner-notes/bin/Runner.Listener run --startuptype service
-  901 Mon Nov 30 15:00:00 2026     /Users/me/actions-runner-notes/bin.2.338.2/Runner.Worker spawnclient 120 123
-  841 Sun Nov 29 09:21:00 2026     /Users/me/actions-runner-atlas/bin/Runner.Listener run --startuptype service
- 5759 Mon Nov 30 15:31:42 2026     /usr/bin/xcodebuild -project /x/Notes.xcodeproj -scheme Notes -destination id=1 test
- 5800 Mon Nov  2 09:01:02 2026     /usr/bin/xcodebuild -workspace /y/Atlas.xcworkspace build
- 6000 Mon Nov 30 15:40:00 2026     node /Users/me/Developer/site/node_modules/.bin/vite
- 6001 Mon Nov 30 15:40:00 2026     node /Users/me/.claude/mcp/server.js
+    1     1 Sun Nov 29 09:20:11 2026     /sbin/launchd
+  836     1 Sun Nov 29 09:21:00 2026     /Users/me/actions-runner-notes/bin/Runner.Listener run --startuptype service
+  901     1 Mon Nov 30 15:00:00 2026     /Users/me/actions-runner-notes/bin.2.338.2/Runner.Worker spawnclient 120 123
+  841     1 Sun Nov 29 09:21:00 2026     /Users/me/actions-runner-atlas/bin/Runner.Listener run --startuptype service
+ 5759     1 Mon Nov 30 15:31:42 2026     /usr/bin/xcodebuild -project /x/Notes.xcodeproj -scheme Notes -destination id=1 test
+ 5800     1 Mon Nov  2 09:01:02 2026     /usr/bin/xcodebuild -workspace /y/Atlas.xcworkspace build
+ 6000     1 Mon Nov 30 15:40:00 2026     node /Users/me/Developer/site/node_modules/.bin/vite
+ 6001     1 Mon Nov 30 15:40:00 2026     node /Users/me/.claude/mcp/server.js
 """
 
 @Suite struct ProcessSnapshotTests {
@@ -65,8 +65,8 @@ private let psSample = """
 @Suite struct SimulatorUsageTests {
     @Test func detectsProcessTargetingDeviceButIgnoresSimulatorInternals() {
         let ps = """
-          10 Mon Nov 30 15:00:00 2026     /usr/bin/xcodebuild test-without-building -scheme Core -destination platform=iOS Simulator,id=ABCD-1234
-          11 Mon Nov 30 15:00:00 2026     launchd_sim /Users/me/Library/Developer/CoreSimulator/Devices/EFGH-5678/data/var/run/launchd_bootstrap.plist
+          10     1 Mon Nov 30 15:00:00 2026     /usr/bin/xcodebuild test-without-building -scheme Core -destination platform=iOS Simulator,id=ABCD-1234
+          11     1 Mon Nov 30 15:00:00 2026     launchd_sim /Users/me/Library/Developer/CoreSimulator/Devices/EFGH-5678/data/var/run/launchd_bootstrap.plist
         """
         let snapshot = ProcessSnapshot.parse(ps)
         #expect(SimulatorProvider.user(of: "ABCD-1234", processes: snapshot) == "xcodebuild · Core · test-without-building")
@@ -173,7 +173,7 @@ private let psSample = """
         let sleeper = try spawnSleeper()
         defer { sleeper.terminate() }
         let server = DevServer(pid: sleeper.processIdentifier, processName: "sleep", ports: [1], project: nil, commandLine: "sleep 30", startedRaw: "Mon Jan 1 00:00:00 2001")
-        await #expect(throws: CommandError.self) { try await DevServerProvider.stop(server) }
+        await #expect(throws: ActionRefusal.self) { try await DevServerProvider.stop(server) }
         #expect(sleeper.isRunning)
     }
 
