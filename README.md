@@ -21,8 +21,8 @@ DevBar has no third-party dependencies. It uses `gh` for GitHub and the system t
 ## Build and install
 
 ```bash
-git clone <repository URL>
-cd DevBar
+git clone https://github.com/Biggie239/devbar-macos.git
+cd devbar-macos
 ./scripts/build-app.sh --install
 ```
 
